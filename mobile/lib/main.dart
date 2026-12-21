@@ -359,7 +359,7 @@ class _GpsFleetAppState extends State<GpsFleetApp> {
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
+      child: const Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
         child: Column(
           children: [
