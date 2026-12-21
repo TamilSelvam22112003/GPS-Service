@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
 const String _configuredApiBaseUrl = String.fromEnvironment(
@@ -10,7 +10,7 @@ const String _configuredApiBaseUrl = String.fromEnvironment(
 );
 
 void main() {
-  runApp(GpsFleetApp());
+  runApp(const GpsFleetApp());
 }
 
 class GpsFleetApp extends StatefulWidget {
@@ -362,10 +362,10 @@ class _GpsFleetAppState extends State<GpsFleetApp> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
         child: Column(
-          children: const [
-            Icon(Icons.directions_car_outlined, size: 42, color: Color(0xFF7890A8)),
-            SizedBox(height: 12),
-            Text(
+          children: [
+            const Icon(Icons.directions_car_outlined, size: 42, color: Color(0xFF7890A8)),
+            const SizedBox(height: 12),
+            const Text(
               'No devices available yet',
               style: TextStyle(
                 color: Color(0xFF13243A),
@@ -373,8 +373,8 @@ class _GpsFleetAppState extends State<GpsFleetApp> {
                 fontSize: 16,
               ),
             ),
-            SizedBox(height: 6),
-            Text(
+            const SizedBox(height: 6),
+            const Text(
               'Device registration and live-location APIs are not implemented on the server yet.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFF64748B), height: 1.4),
