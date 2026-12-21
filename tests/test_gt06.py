@@ -38,7 +38,7 @@ def test_reject_corrupt_checksum() -> None:
 def test_reject_length_mismatch() -> None:
     raw = make_frame(0x13, b"")
     with pytest.raises(GT06ProtocolError, match="length"):
-        parse_frame(raw[:-1])
+        parse_frame(raw + b"\x00")
 
 
 def test_login_ack_uses_original_serial() -> None:
