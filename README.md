@@ -1,111 +1,132 @@
 # GPS Service
 
-A modular GPS tracking platform under active development. The current branch contains an asynchronous GT06 TCP ingestion foundation and a Flutter mobile connectivity preview. It is **not yet a production GPS fleet-management service**.
+GPS Service is the integration backend for a GPS fleet product. It connects authenticated application users, provisioned devices, normalized location telemetry, map-ready GeoJSON, realtime location updates and a database-backed device command queue.
 
-## Verified scope versus remaining work
+This is an integration milestone, not a production-certified fleet system. Tracker wire-protocol compatibility, operational security and deployment must be validated before live-fleet use.
 
-- [x] Python 3.12 / FastAPI service foundation
-- [x] Async TCP listener and GT06 frame-boundary / CRC validation
-- [x] Common GT06 login IMEI extraction and login ACK primitive
-- [x] HTTP health endpoints: `/health` and `/ready`
-- [x] Flutter app foundation for server health checks
-- [x] Android release APK and iOS Simulator build workflows (build results are published only after CI succeeds)
-- [ ] Device provisioning and device-to-tenant authentication
-- [ ] Verified telemetry decoding for the exact tracker model / firmware
-- [ ] Redis live state and PostgreSQL/PostGIS history
-- [ ] Authenticated REST APIs and WebSocket subscriptions
-- [ ] Live map, device list, trip history, alerts and geofencing
-- [ ] Signed iOS IPA and App Store / TestFlight distribution
-- [ ] Production deployment, security review, load tests, monitoring and backups
+## Platform architecture
 
-> **Protocol safety:** GT06 is a family of device/firmware variants. The gateway currently implements framing, checksum validation, login extraction and a login ACK foundation. It does not yet decode GPS location, heartbeat or alarm telemetry. Do not connect production trackers until packet captures from the exact hardware and firmware have been validated.
+GPS tracker or device integration agent
+  -> GT06 TCP (current login/framing foundation)
+  -> HTTPS device-token telemetry API (normalized positions)
+  -> FastAPI integration server
+       -> account registration, login and signed access tokens
+       -> tenant-owned device provisioning and device tokens
+       -> location ingestion and history
+       -> GeoJSON map endpoint
+       -> Redis Pub/Sub location events to WebSocket clients
+       -> database-backed command queue for device polling agents
+  -> PostgreSQL + PostGIS (users, devices, telemetry, commands)
+  -> Redis (latest positions and realtime tenant channels)
+  -> Flutter app, web dashboard and mapping SDK
 
-## Architecture target
+## API endpoints
 
-```text
-GPS tracker
-   | TCP / UDP
-   v
-Protocol ingestion gateway
-   | validated device identity + decoded packets
-   v
-Device registry / tenant authorization
-   +--> Redis (latest position)
-   +--> PostgreSQL + PostGIS (history)
-   +--> event processor (geofence / speed / ignition)
-   v
-Authenticated REST + WebSocket APIs
-   +--> Web dashboard
-   +--> Flutter Android / iOS app
-```
+All application routes require an Authorization: Bearer access-token header, except registration and login. Device-agent routes use the X-Device-Token header.
 
-## Run the backend locally
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /api/v1/auth/register | Create an account |
+| POST | /api/v1/auth/login | Issue an access token |
+| GET | /api/v1/me | Validate the signed-in user |
+| POST | /api/v1/devices | Provision a tracker and issue a device token once |
+| GET | /api/v1/devices | List devices owned by the user |
+| POST | /api/v1/telemetry/locations | Ingest a normalized position using a device token |
+| GET | /api/v1/devices/{id}/location | Fetch latest position |
+| GET | /api/v1/devices/{id}/locations | Fetch bounded location history |
+| GET | /api/v1/map/locations | Latest positions as GeoJSON |
+| WS | /api/v1/ws | Receive authenticated location.updated events |
+| POST | /api/v1/devices/{id}/commands | Queue an allow-listed command |
+| GET | /api/v1/devices/{id}/commands | Read command status |
+| POST | /api/v1/device/commands/next | Device agent claims the next command |
+| POST | /api/v1/device/commands/{id}/result | Device agent reports command outcome |
 
-Requirements: Python 3.12+, Docker Engine and Docker Compose plugin.
+## Run the local stack
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+Requirements: Docker Engine and Docker Compose plugin.
 
-The current TCP listener listens on port 5023 and the HTTP health API on port 8000.
+1. Copy .env.example to .env.
+2. Run docker compose up --build.
 
-Run backend checks:
+Services:
+- HTTP API: http://localhost:8000
+- OpenAPI / Swagger UI: http://localhost:8000/docs
+- Tracker TCP listener: localhost:5023
+- PostgreSQL/PostGIS and Redis run on the internal Compose network.
 
-```bash
-python -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-ruff check src tests
-pytest -q
-```
+Check API and dependency readiness:
 
-## Build and install the Android preview
+    curl http://localhost:8000/health
+    curl http://localhost:8000/ready
 
-Requirements: Flutter stable, Android SDK and Java 17.
+The sample database password and JWT secret are for local development only. Before deployment, configure a unique AUTH_SECRET of at least 32 characters, a strong database password, Redis authentication/TLS, HTTPS, explicit CORS origins, backups and firewall rules. Set APP_ENV=production; startup validation rejects the development-only JWT secret.
 
-```bash
-bash scripts/build_android_apk.sh
-```
+## Quick API test
 
-The output is:
+Register an account:
 
-```text
-.build/gps_tracker_app/build/app/outputs/flutter-apk/app-release.apk
-```
+    curl -X POST http://localhost:8000/api/v1/auth/register \
+      -H 'Content-Type: application/json' \
+      -d '{"email":"operator@example.com","password":"correct-horse-battery-1"}'
 
-Install it on a connected Android device with:
+Use the returned access token to provision a tracker:
 
-```bash
-adb install -r .build/gps_tracker_app/build/app/outputs/flutter-apk/app-release.apk
-```
+    curl -X POST http://localhost:8000/api/v1/devices \
+      -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' \
+      -H 'Content-Type: application/json' \
+      -d '{"name":"Truck 01","imei":"123456789012345","protocol":"generic"}'
 
-The app initially uses `http://10.0.2.2:8000`, which addresses the host machine from the Android emulator. On a physical phone, open Settings in the app and enter the reachable server URL, for example `http://192.168.1.20:8000`. The phone and server must be able to reach each other, and the host firewall must allow the HTTP port.
+The response contains a random device_token exactly once. Store it in the device integration agent. Submit a normalized location:
 
-This app currently checks only `GET /health`. It does not show real device locations because the corresponding authenticated device and telemetry APIs do not exist yet. Cleartext HTTP is enabled only to simplify local LAN testing; production deployment must use HTTPS and disable cleartext traffic.
+    curl -X POST http://localhost:8000/api/v1/telemetry/locations \
+      -H 'X-Device-Token: YOUR_DEVICE_TOKEN' \
+      -H 'Content-Type: application/json' \
+      -d '{"latitude":12.9716,"longitude":77.5946,"speed_kph":34.5,"heading_degrees":92,"recorded_at":"2026-12-21T12:00:00Z"}'
 
-## iOS
+Fetch map data:
 
-`bash scripts/build_ios_simulator.sh` builds an iOS Simulator app on macOS. A simulator build is **not an IPA** and cannot be installed on a physical iPhone. Device IPA distribution requires Apple signing credentials, a provisioning profile and a suitable Apple Developer distribution workflow. Do not put signing certificates or passwords in source control.
+    curl http://localhost:8000/api/v1/map/locations \
+      -H 'Authorization: Bearer YOUR_ACCESS_TOKEN'
 
-## GitHub Actions artifacts
+The result is a GeoJSON FeatureCollection with longitude/latitude Point coordinates. Consume it in Leaflet, MapLibre or another mapping SDK. The backend does not assume a paid map-tile provider or embed map API keys.
 
-The `Mobile app build` workflow:
-1. Runs Flutter analysis and widget tests.
-2. Builds a release Android APK.
-3. Builds an iOS Simulator app (not a signed IPA).
+## Device commands
 
-After a successful run, download the Android artifact from the run's **Artifacts** section. Artifacts expire after 14 days. No download should be treated as available until the corresponding workflow run has completed successfully.
+The command queue currently accepts:
+- request_location
+- set_reporting_interval with a validated 10–86400 second interval
 
-## Production deployment blockers
+A device integration agent authenticates with X-Device-Token, polls the command claim endpoint, executes only actions implemented by its hardware protocol, and reports the result. A command being queued or marked delivered does not prove that a physical tracker executed it.
 
-- Register and authenticate trackers; an IMEI is an identifier, not a secret or proof of ownership.
-- Implement and conformance-test tracker-specific telemetry decoders with golden packet captures.
-- Add tenant-aware APIs, access tokens, rate limits and authorization for every device query and stream.
-- Add durable writes, migrations, Redis/PostGIS, queues, backpressure, observability and backups.
-- Use TLS/VPN or private APN for tracker transport where supported. Plain GT06/TCP is not encrypted.
-- Complete security review, load/failure tests, staged rollout and operational monitoring before production use.
+The raw GT06 TCP handler currently validates framing/checksum, checks whether a login IMEI is provisioned, and sends a login ACK. It does not yet decode GPS, heartbeat or alarm telemetry or transmit queued commands over the tracker TCP session. Those functions require packet captures and the exact tracker model/firmware. IMEI allow-listing is not cryptographic device authentication.
+
+## Security and data handling
+
+- User passwords use PBKDF2-HMAC-SHA256; device tokens are random and only SHA-256 hashes are stored.
+- User/device ownership is checked in data queries.
+- PostgreSQL/PostGIS stores telemetry history; Redis stores a latest-position cache and publishes per-tenant live events.
+- Location input enforces coordinate, speed, heading and timestamp bounds.
+- The command API is allow-listed; arbitrary shell or raw tracker payloads are not accepted.
+
+## Run checks
+
+    python -m venv .venv
+    . .venv/bin/activate
+    pip install -e '.[dev]'
+    ruff check src tests
+    pytest -q
+
+## Production-readiness work still required
+
+- Validate exact tracker model/firmware and implement golden packet tests for location, heartbeat, alarm and command frames.
+- Add secure tracker transport/private APN/VPN and hardware-supported command framing.
+- Email verification, password reset, token revocation/refresh, MFA and abuse controls.
+- API rate limits, audit logs, device-token rotation/revocation and external secret management.
+- Versioned database migrations, Redis TLS/auth, retention policy and backup/restore tests.
+- Multi-process WebSocket delivery, load/failure tests, observability and alerts.
+- Complete Android/iOS screens for account login, device lists, maps, history and commands.
+- Staged deployment with HTTPS and production monitoring.
 
 ## License
 
-Not yet selected. Add a license before accepting external contributions.
+Not yet selected.
