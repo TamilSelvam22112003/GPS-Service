@@ -1,11 +1,15 @@
 """PostgreSQL/PostGIS persistence and Redis live-update adapter."""
 import json
+import logging
 import uuid
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+logger = logging.getLogger('gps_service.storage')
 
 
 class DuplicateUserError(ValueError):
@@ -154,8 +158,15 @@ class PlatformStore:
                 "heading_degrees": result["heading_degrees"],
                 "recorded_at": result["recorded_at"].isoformat(),
             })
-            await self.redis.set(f"gps:device:{device['id']}:latest", event, ex=86400)
-            await self.redis.publish(f"gps:tenant:{device['owner_id']}", event)
+            try:
+                await self.redis.set(f"gps:device:{device['id']}:latest", event, ex=86400)
+                await self.redis.publish(f"gps:tenant:{device['owner_id']}", event)
+            except RedisError:
+                logger.warning(
+                    "Location persisted but Redis live update failed for device %s",
+                    device["id"],
+                    exc_info=True,
+                )
         return result
 
     async def latest_location(self, owner_id: str, device_id: str) -> dict[str, Any] | None:
