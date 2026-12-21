@@ -1,45 +1,45 @@
 # GPS Service
 
-A modular, multi-tenant GPS tracking platform foundation. The first implementation milestone establishes a safe device-ingestion boundary and a documented path toward live tracking, history, geofencing and web/mobile clients.
+A modular GPS tracking platform under active development. The current branch contains an asynchronous GT06 TCP ingestion foundation and a Flutter mobile connectivity preview. It is **not yet a production GPS fleet-management service**.
 
-## Current status
+## Verified scope versus remaining work
 
-- [x] Repository and development branch established
-- [x] Python asyncio TCP gateway foundation
-- [x] GT06 frame boundary and CRC-16/X.25 validation
-- [x] GT06 login IMEI extraction and login acknowledgement builder
-- [x] Configuration via environment variables
-- [x] Container-based local development
-- [x] Unit tests and CI workflow
-- [ ] Persistent device registry and tenant ownership
-- [ ] Redis live-state adapter
-- [ ] PostgreSQL/PostGIS history and migrations
-- [ ] Authenticated REST and WebSocket APIs
-- [ ] Device-specific protocol conformance tests
-- [ ] Web dashboard and mobile application
+- [x] Python 3.12 / FastAPI service foundation
+- [x] Async TCP listener and GT06 frame-boundary / CRC validation
+- [x] Common GT06 login IMEI extraction and login ACK primitive
+- [x] HTTP health endpoints: `/health` and `/ready`
+- [x] Flutter app foundation for server health checks
+- [x] Android release APK and iOS Simulator build workflows (build results are published only after CI succeeds)
+- [ ] Device provisioning and device-to-tenant authentication
+- [ ] Verified telemetry decoding for the exact tracker model / firmware
+- [ ] Redis live state and PostgreSQL/PostGIS history
+- [ ] Authenticated REST APIs and WebSocket subscriptions
+- [ ] Live map, device list, trip history, alerts and geofencing
+- [ ] Signed iOS IPA and App Store / TestFlight distribution
+- [ ] Production deployment, security review, load tests, monitoring and backups
 
-> **Protocol safety:** GT06 is a family of device/firmware variants. This gateway intentionally implements only the framing, checksum, login extraction and ACK foundation. Do not connect production trackers until the exact model/firmware packet captures have been validated against the decoder and ACK behavior. Unknown and invalid packets are rejected; the server does not guess telemetry layouts.
+> **Protocol safety:** GT06 is a family of device/firmware variants. The gateway currently implements framing, checksum validation, login extraction and a login ACK foundation. It does not yet decode GPS location, heartbeat or alarm telemetry. Do not connect production trackers until packet captures from the exact hardware and firmware have been validated.
 
-## Architecture
+## Architecture target
 
 ```text
 GPS tracker
-   | TCP (cellular data)
+   | TCP / UDP
    v
-Async ingestion gateway :5023
-   | frame validation / CRC / IMEI
+Protocol ingestion gateway
+   | validated device identity + decoded packets
    v
-Device registry + protocol adapters
-   | normalized telemetry events
+Device registry / tenant authorization
    +--> Redis (latest position)
    +--> PostgreSQL + PostGIS (history)
-   +--> event processor (geofence / speed)
-   +--> WebSocket broker (authorized subscribers)
+   +--> event processor (geofence / speed / ignition)
    v
-REST API + Web dashboard + mobile client
+Authenticated REST + WebSocket APIs
+   +--> Web dashboard
+   +--> Flutter Android / iOS app
 ```
 
-## Local development
+## Run the backend locally
 
 Requirements: Python 3.12+, Docker Engine and Docker Compose plugin.
 
@@ -48,51 +48,63 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The TCP gateway listens on port 5023. The HTTP health endpoint listens on port 8000.
+The current TCP listener listens on port 5023 and the HTTP health API on port 8000.
 
-Run tests locally:
+Run backend checks:
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev]'
+ruff check src tests
 pytest -q
 ```
 
-## Configuration
+## Build and install the Android preview
 
-See [.env.example](.env.example). Never commit real tracker IMEIs, credentials, API keys, production database URLs or private certificates.
+Requirements: Flutter stable, Android SDK and Java 17.
 
-## Deployment notes
-
-- Place the TCP listener behind a cloud firewall/security group and expose only the required tracker port.
-- Use TLS/VPN or a private APN where supported by the tracker and carrier. Plain GT06 over TCP is not encrypted.
-- Provision devices through an authenticated administrative workflow; do not trust an IMEI as a secret or as proof of ownership.
-- Enforce per-tenant authorization on every REST and WebSocket subscription.
-- Use durable database writes, bounded queues, backpressure, connection limits, rate limits, monitoring and backups before production rollout.
-- Do not expose Redis or PostgreSQL publicly.
-- Confirm tracker protocol, APN, keepalive and ACK requirements using the exact vendor documentation and packet captures.
-
-## Project layout
-
-```text
-src/gps_service/
-  main.py              # HTTP health API and TCP gateway lifecycle
-  config.py            # validated environment configuration
-  protocol/gt06.py     # GT06 frame and login primitives
-tests/
-  test_gt06.py
+```bash
+bash scripts/build_android_apk.sh
 ```
 
-## Roadmap
+The output is:
 
-1. Validate the target tracker model and firmware using captured login, heartbeat, GPS and alarm packets.
-2. Complete protocol adapters with golden packet fixtures and fuzz tests.
-3. Add tenant-aware device provisioning and persistence.
-4. Add Redis live state, PostgreSQL/PostGIS history and replay-safe ingestion.
-5. Add geofence/speed event processing and authorized WebSocket fan-out.
-6. Build the web dashboard, then mobile client.
-7. Add observability, load tests, security review and staged deployment.
+```text
+.build/gps_tracker_app/build/app/outputs/flutter-apk/app-release.apk
+```
+
+Install it on a connected Android device with:
+
+```bash
+adb install -r .build/gps_tracker_app/build/app/outputs/flutter-apk/app-release.apk
+```
+
+The app initially uses `http://10.0.2.2:8000`, which addresses the host machine from the Android emulator. On a physical phone, open Settings in the app and enter the reachable server URL, for example `http://192.168.1.20:8000`. The phone and server must be able to reach each other, and the host firewall must allow the HTTP port.
+
+This app currently checks only `GET /health`. It does not show real device locations because the corresponding authenticated device and telemetry APIs do not exist yet. Cleartext HTTP is enabled only to simplify local LAN testing; production deployment must use HTTPS and disable cleartext traffic.
+
+## iOS
+
+`bash scripts/build_ios_simulator.sh` builds an iOS Simulator app on macOS. A simulator build is **not an IPA** and cannot be installed on a physical iPhone. Device IPA distribution requires Apple signing credentials, a provisioning profile and a suitable Apple Developer distribution workflow. Do not put signing certificates or passwords in source control.
+
+## GitHub Actions artifacts
+
+The `Mobile app build` workflow:
+1. Runs Flutter analysis and widget tests.
+2. Builds a release Android APK.
+3. Builds an iOS Simulator app (not a signed IPA).
+
+After a successful run, download the Android artifact from the run's **Artifacts** section. Artifacts expire after 14 days. No download should be treated as available until the corresponding workflow run has completed successfully.
+
+## Production deployment blockers
+
+- Register and authenticate trackers; an IMEI is an identifier, not a secret or proof of ownership.
+- Implement and conformance-test tracker-specific telemetry decoders with golden packet captures.
+- Add tenant-aware APIs, access tokens, rate limits and authorization for every device query and stream.
+- Add durable writes, migrations, Redis/PostGIS, queues, backpressure, observability and backups.
+- Use TLS/VPN or private APN for tracker transport where supported. Plain GT06/TCP is not encrypted.
+- Complete security review, load/failure tests, staged rollout and operational monitoring before production use.
 
 ## License
 

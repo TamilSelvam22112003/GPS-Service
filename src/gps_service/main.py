@@ -7,7 +7,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from gps_service.config import settings
-from gps_service.protocol.gt06 import GT06ProtocolError, build_login_ack, decode_login_imei, parse_frame
+from gps_service.protocol.gt06 import (
+    GT06ProtocolError,
+    build_login_ack,
+    decode_login_imei,
+    parse_frame,
+)
 
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger("gps_service")
@@ -21,7 +26,9 @@ async def handle_tracker(reader: asyncio.StreamReader, writer: asyncio.StreamWri
     try:
         while not reader.at_eof():
             try:
-                prefix = await asyncio.wait_for(reader.readexactly(2), settings.read_timeout_seconds)
+                prefix = await asyncio.wait_for(
+                    reader.readexactly(2), settings.read_timeout_seconds
+                )
                 if prefix == b"\x78\x78":
                     rest = await reader.readexactly(1)
                     frame_length = rest[0] + 2
@@ -39,14 +46,20 @@ async def handle_tracker(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                 if frame.protocol_number == 0x01:
                     imei = decode_login_imei(frame)
                     # TODO: authenticate IMEI against the provisioned device registry before ACK.
-                    logger.info("GT06 login received from peer=%s imei_suffix=%s", peer, imei[-4:])
+                    logger.info(
+                        "GT06 login received from peer=%s imei_suffix=%s", peer, imei[-4:]
+                    )
                     writer.write(build_login_ack(frame))
                     await writer.drain()
                 else:
-                    logger.info("Ignoring unsupported GT06 protocol 0x%02x from %s", frame.protocol_number, peer)
+                    logger.info(
+                        "Ignoring unsupported GT06 protocol 0x%02x from %s",
+                        frame.protocol_number,
+                        peer,
+                    )
             except asyncio.IncompleteReadError:
                 break
-            except (GT06ProtocolError, asyncio.TimeoutError) as exc:
+            except (GT06ProtocolError, TimeoutError) as exc:
                 logger.warning("Rejecting tracker stream from %s: %s", peer, exc)
                 break
     finally:
@@ -79,7 +92,11 @@ app = FastAPI(title="GPS Service", version="0.1.0", lifespan=lifespan)
 
 @app.get("/health", tags=["operations"])
 async def health() -> dict[str, str | int]:
-    return {"status": "ok", "service": "gps-service", "active_tracker_connections": _active_connections}
+    return {
+        "status": "ok",
+        "service": "gps-service",
+        "active_tracker_connections": _active_connections,
+    }
 
 
 @app.get("/ready", tags=["operations"])

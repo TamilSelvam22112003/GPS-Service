@@ -1,0 +1,88 @@
+name: Mobile app build
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-tests:
+    name: Flutter analysis and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare Flutter project
+        run: bash scripts/prepare_flutter_project.sh "$RUNNER_TEMP/gps_tracker_app"
+      - name: Resolve packages
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter pub get
+      - name: Analyze
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter analyze
+      - name: Test
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter test
+
+  android-apk:
+    name: Build Android release APK
+    needs: mobile-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare Flutter project
+        run: bash scripts/prepare_flutter_project.sh "$RUNNER_TEMP/gps_tracker_app"
+      - name: Resolve packages
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter pub get
+      - name: Build release APK
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gps-service-android-apk
+          path: ${{ runner.temp }}/gps_tracker_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-simulator:
+    name: Build iOS Simulator app
+    needs: mobile-tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare Flutter project
+        run: bash scripts/prepare_flutter_project.sh "$RUNNER_TEMP/gps_tracker_app"
+      - name: Resolve packages
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter pub get
+      - name: Build simulator app
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: flutter build ios --simulator --release
+      - name: Package simulator app
+        working-directory: ${{ runner.temp }}/gps_tracker_app
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app gps-service-ios-simulator.zip
+      - name: Upload simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: gps-service-ios-simulator
+          path: ${{ runner.temp }}/gps_tracker_app/gps-service-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 14
