@@ -1611,8 +1611,8 @@ class CommandsPage extends StatefulWidget {
   final String? selectedDeviceId;
   final List<FleetCommand> rows;
   final ValueChanged<String?> onSelectDevice;
-  final Future<void> Function({bool silent}) onRefresh;
-  final Future<void> Function({bool silent}) onCreated;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function() onCreated;
 
   @override
   State<CommandsPage> createState() => _CommandsPageState();
