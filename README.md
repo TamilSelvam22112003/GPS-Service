@@ -100,6 +100,13 @@ A device integration agent authenticates with X-Device-Token, polls the command 
 
 The raw GT06 TCP handler currently validates framing/checksum, checks whether a login IMEI is provisioned, and sends a login ACK. It does not yet decode GPS, heartbeat or alarm telemetry or transmit queued commands over the tracker TCP session. Those functions require packet captures and the exact tracker model/firmware. IMEI allow-listing is not cryptographic device authentication.
 
+
+## Mobile app
+
+The Flutter app in mobile/ now includes account registration and sign-in, tracker provisioning, a GeoJSON-backed OpenStreetMap fleet view (15-second polling), per-device location history, and command queue/status screens. Open mobile/README.md for installation and phone-to-server setup.
+
+The app keeps the access token in memory for the current session only. The map uses the public OpenStreetMap tile endpoint and must be migrated to a production tile service or self-hosted tiles before high-volume use. The app can queue the two API-supported commands, but physical execution still depends on a protocol-specific device agent; the raw GT06 TCP listener does not yet transmit queued commands.
+
 ## Security and data handling
 
 - User passwords use PBKDF2-HMAC-SHA256; device tokens are random and only SHA-256 hashes are stored.
@@ -124,7 +131,7 @@ The raw GT06 TCP handler currently validates framing/checksum, checks whether a 
 - API rate limits, audit logs, device-token rotation/revocation and external secret management.
 - Versioned database migrations, Redis TLS/auth, retention policy and backup/restore tests.
 - Multi-process WebSocket delivery, load/failure tests, observability and alerts.
-- Complete Android/iOS screens for account login, device lists, maps, history and commands.
+- Validate the Android account, device, map, history and command screens on physical devices; complete and validate the iOS release path.
 - Staged deployment with HTTPS and production monitoring.
 
 ## License
