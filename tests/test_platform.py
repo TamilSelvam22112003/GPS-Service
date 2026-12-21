@@ -88,7 +88,7 @@ class FakeStore:
             "id": str(uuid4()),
             "email": email,
             "password_hash": password_hash_value,
-            "created_at": datetime.now(timezone.utc),
+            "created_at": datetime.now(UTC),
         }
         self.users[email] = row
         return {key: value for key, value in row.items() if key != "password_hash"}
@@ -115,7 +115,7 @@ class FakeStore:
             "protocol": protocol,
             "status": "provisioned",
             "last_seen": None,
-            "created_at": datetime.now(timezone.utc),
+            "created_at": datetime.now(UTC),
             "token_hash": token_hash,
         }
         self.devices[row["id"]] = row
