@@ -1,8 +1,10 @@
 """Validated request and response schemas for the fleet API."""
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
 
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
@@ -64,13 +66,13 @@ class LocationIn(BaseModel):
     heading_degrees: float | None = Field(default=None, ge=0, lt=360)
     altitude_m: float | None = Field(default=None, ge=-1000, le=100000)
     accuracy_m: float | None = Field(default=None, ge=0, le=100000)
-    recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    recorded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     @field_validator("recorded_at")
     @classmethod
     def require_timezone(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("recorded_at must include a timezone")
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
 
 class LocationResponse(BaseModel):
     device_id: str

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -60,7 +60,7 @@ def test_location_schema_validates_coordinates_and_timezone():
     valid = LocationIn(
         latitude=12.9,
         longitude=77.6,
-        recorded_at=datetime(2026, 12, 21, tzinfo=timezone.utc),
+        recorded_at=datetime(2026, 12, 21, tzinfo=UTC),
     )
     assert valid.latitude == 12.9
 

@@ -3,17 +3,40 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 
 from gps_service.config import settings
 from gps_service.schemas import (
-    CommandCreate, CommandResponse, CommandResult, DeviceCreate, DeviceCreatedResponse,
-    DeviceResponse, LocationIn, LocationResponse, LoginRequest, RegisterRequest,
-    TokenResponse, UserResponse,
+    CommandCreate,
+    CommandResponse,
+    CommandResult,
+    DeviceCreate,
+    DeviceCreatedResponse,
+    DeviceResponse,
+    LocationIn,
+    LocationResponse,
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
 )
 from gps_service.security import (
-    TokenError, create_access_token, decode_access_token, hash_device_token,
-    hash_password, new_device_token, verify_password,
+    TokenError,
+    create_access_token,
+    decode_access_token,
+    hash_device_token,
+    hash_password,
+    new_device_token,
+    verify_password,
 )
 from gps_service.storage import DuplicateDeviceError, DuplicateUserError, PlatformStore
 
@@ -248,10 +271,6 @@ async def location_stream(websocket: WebSocket):
         pass
     except Exception:
         logger.exception("Location WebSocket failed")
-        try:
-            await websocket.close(code=1011, reason="Realtime stream failed")
-        except Exception:
-            pass
     finally:
         await pubsub.unsubscribe(channel)
         await pubsub.aclose()

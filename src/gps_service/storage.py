@@ -7,6 +7,7 @@ from typing import Any
 import asyncpg
 from redis.asyncio import Redis
 
+
 class DuplicateUserError(ValueError):
     """An account with the supplied email already exists."""
 
